@@ -1,0 +1,1232 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>3D CREAZIONE — Impression 3D Bastia</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@300;400;500;600;700;800;900&family=Barlow:ital,wght@0,300;0,400;0,500;0,600;1,300&display=swap" rel="stylesheet"/>
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+<script type="text/babel">
+
+// tweaks-panel.jsx
+// Reusable Tweaks shell + form-control helpers.
+//
+// Owns the host protocol (listens for __activate_edit_mode / __deactivate_edit_mode,
+// posts __edit_mode_available / __edit_mode_set_keys / __edit_mode_dismissed) so
+// individual prototypes don't re-roll it. Ships a consistent set of controls so you
+// don't hand-draw <input type="range">, segmented radios, steppers, etc.
+//
+// Usage (in an HTML file that loads React + Babel):
+//
+//   const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
+//     "primaryColor": "#D97757",
+//     "fontSize": 16,
+//     "density": "regular",
+//     "dark": false
+//   }/*EDITMODE-END*/;
+//
+//   function App() {
+//     const [t, setTweak] = useTweaks(TWEAK_DEFAULTS);
+//     return (
+//       <div style={{ fontSize: t.fontSize, color: t.primaryColor }}>
+//         Hello
+//         <TweaksPanel>
+//           <TweakSection label="Typography" />
+//           <TweakSlider label="Font size" value={t.fontSize} min={10} max={32} unit="px"
+//                        onChange={(v) => setTweak('fontSize', v)} />
+//           <TweakRadio  label="Density" value={t.density}
+//                        options={['compact', 'regular', 'comfy']}
+//                        onChange={(v) => setTweak('density', v)} />
+//           <TweakSection label="Theme" />
+//           <TweakColor  label="Primary" value={t.primaryColor}
+//                        onChange={(v) => setTweak('primaryColor', v)} />
+//           <TweakToggle label="Dark mode" value={t.dark}
+//                        onChange={(v) => setTweak('dark', v)} />
+//         </TweaksPanel>
+//       </div>
+//     );
+//   }
+//
+// ─────────────────────────────────────────────────────────────────────────────
+
+const __TWEAKS_STYLE = `
+  .twk-panel{position:fixed;right:16px;bottom:16px;z-index:2147483646;width:280px;
+    max-height:calc(100vh - 32px);display:flex;flex-direction:column;
+    background:rgba(250,249,247,.78);color:#29261b;
+    -webkit-backdrop-filter:blur(24px) saturate(160%);backdrop-filter:blur(24px) saturate(160%);
+    border:.5px solid rgba(255,255,255,.6);border-radius:14px;
+    box-shadow:0 1px 0 rgba(255,255,255,.5) inset,0 12px 40px rgba(0,0,0,.18);
+    font:11.5px/1.4 ui-sans-serif,system-ui,-apple-system,sans-serif;overflow:hidden}
+  .twk-hd{display:flex;align-items:center;justify-content:space-between;
+    padding:10px 8px 10px 14px;cursor:move;user-select:none}
+  .twk-hd b{font-size:12px;font-weight:600;letter-spacing:.01em}
+  .twk-x{appearance:none;border:0;background:transparent;color:rgba(41,38,27,.55);
+    width:22px;height:22px;border-radius:6px;cursor:default;font-size:13px;line-height:1}
+  .twk-x:hover{background:rgba(0,0,0,.06);color:#29261b}
+  .twk-body{padding:2px 14px 14px;display:flex;flex-direction:column;gap:10px;
+    overflow-y:auto;overflow-x:hidden;min-height:0;
+    scrollbar-width:thin;scrollbar-color:rgba(0,0,0,.15) transparent}
+  .twk-body::-webkit-scrollbar{width:8px}
+  .twk-body::-webkit-scrollbar-track{background:transparent;margin:2px}
+  .twk-body::-webkit-scrollbar-thumb{background:rgba(0,0,0,.15);border-radius:4px;
+    border:2px solid transparent;background-clip:content-box}
+  .twk-body::-webkit-scrollbar-thumb:hover{background:rgba(0,0,0,.25);
+    border:2px solid transparent;background-clip:content-box}
+  .twk-row{display:flex;flex-direction:column;gap:5px}
+  .twk-row-h{flex-direction:row;align-items:center;justify-content:space-between;gap:10px}
+  .twk-lbl{display:flex;justify-content:space-between;align-items:baseline;
+    color:rgba(41,38,27,.72)}
+  .twk-lbl>span:first-child{font-weight:500}
+  .twk-val{color:rgba(41,38,27,.5);font-variant-numeric:tabular-nums}
+
+  .twk-sect{font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;
+    color:rgba(41,38,27,.45);padding:10px 0 0}
+  .twk-sect:first-child{padding-top:0}
+
+  .twk-field{appearance:none;width:100%;height:26px;padding:0 8px;
+    border:.5px solid rgba(0,0,0,.1);border-radius:7px;
+    background:rgba(255,255,255,.6);color:inherit;font:inherit;outline:none}
+  .twk-field:focus{border-color:rgba(0,0,0,.25);background:rgba(255,255,255,.85)}
+  select.twk-field{padding-right:22px;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'><path fill='rgba(0,0,0,.5)' d='M0 0h10L5 6z'/></svg>");
+    background-repeat:no-repeat;background-position:right 8px center}
+
+  .twk-slider{appearance:none;-webkit-appearance:none;width:100%;height:4px;margin:6px 0;
+    border-radius:999px;background:rgba(0,0,0,.12);outline:none}
+  .twk-slider::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;
+    width:14px;height:14px;border-radius:50%;background:#fff;
+    border:.5px solid rgba(0,0,0,.12);box-shadow:0 1px 3px rgba(0,0,0,.2);cursor:default}
+  .twk-slider::-moz-range-thumb{width:14px;height:14px;border-radius:50%;
+    background:#fff;border:.5px solid rgba(0,0,0,.12);box-shadow:0 1px 3px rgba(0,0,0,.2);cursor:default}
+
+  .twk-seg{position:relative;display:flex;padding:2px;border-radius:8px;
+    background:rgba(0,0,0,.06);user-select:none}
+  .twk-seg-thumb{position:absolute;top:2px;bottom:2px;border-radius:6px;
+    background:rgba(255,255,255,.9);box-shadow:0 1px 2px rgba(0,0,0,.12);
+    transition:left .15s cubic-bezier(.3,.7,.4,1),width .15s}
+  .twk-seg.dragging .twk-seg-thumb{transition:none}
+  .twk-seg button{appearance:none;position:relative;z-index:1;flex:1;border:0;
+    background:transparent;color:inherit;font:inherit;font-weight:500;min-height:22px;
+    border-radius:6px;cursor:default;padding:4px 6px;line-height:1.2;
+    overflow-wrap:anywhere}
+
+  .twk-toggle{position:relative;width:32px;height:18px;border:0;border-radius:999px;
+    background:rgba(0,0,0,.15);transition:background .15s;cursor:default;padding:0}
+  .twk-toggle[data-on="1"]{background:#34c759}
+  .twk-toggle i{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;
+    background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s}
+  .twk-toggle[data-on="1"] i{transform:translateX(14px)}
+
+  .twk-num{display:flex;align-items:center;height:26px;padding:0 0 0 8px;
+    border:.5px solid rgba(0,0,0,.1);border-radius:7px;background:rgba(255,255,255,.6)}
+  .twk-num-lbl{font-weight:500;color:rgba(41,38,27,.6);cursor:ew-resize;
+    user-select:none;padding-right:8px}
+  .twk-num input{flex:1;min-width:0;height:100%;border:0;background:transparent;
+    font:inherit;font-variant-numeric:tabular-nums;text-align:right;padding:0 8px 0 0;
+    outline:none;color:inherit;-moz-appearance:textfield}
+  .twk-num input::-webkit-inner-spin-button,.twk-num input::-webkit-outer-spin-button{
+    -webkit-appearance:none;margin:0}
+  .twk-num-unit{padding-right:8px;color:rgba(41,38,27,.45)}
+
+  .twk-btn{appearance:none;height:26px;padding:0 12px;border:0;border-radius:7px;
+    background:rgba(0,0,0,.78);color:#fff;font:inherit;font-weight:500;cursor:default}
+  .twk-btn:hover{background:rgba(0,0,0,.88)}
+  .twk-btn.secondary{background:rgba(0,0,0,.06);color:inherit}
+  .twk-btn.secondary:hover{background:rgba(0,0,0,.1)}
+
+  .twk-swatch{appearance:none;-webkit-appearance:none;width:56px;height:22px;
+    border:.5px solid rgba(0,0,0,.1);border-radius:6px;padding:0;cursor:default;
+    background:transparent;flex-shrink:0}
+  .twk-swatch::-webkit-color-swatch-wrapper{padding:0}
+  .twk-swatch::-webkit-color-swatch{border:0;border-radius:5.5px}
+  .twk-swatch::-moz-color-swatch{border:0;border-radius:5.5px}
+`;
+
+// ── useTweaks ───────────────────────────────────────────────────────────────
+// Single source of truth for tweak values. setTweak persists via the host
+// (__edit_mode_set_keys → host rewrites the EDITMODE block on disk).
+function useTweaks(defaults) {
+  const [values, setValues] = React.useState(defaults);
+  // Accepts either setTweak('key', value) or setTweak({ key: value, ... }) so a
+  // useState-style call doesn't write a "[object Object]" key into the persisted
+  // JSON block.
+  const setTweak = React.useCallback((keyOrEdits, val) => {
+    const edits = typeof keyOrEdits === 'object' && keyOrEdits !== null
+      ? keyOrEdits : { [keyOrEdits]: val };
+    setValues((prev) => ({ ...prev, ...edits }));
+    window.parent.postMessage({ type: '__edit_mode_set_keys', edits }, '*');
+  }, []);
+  return [values, setTweak];
+}
+
+// ── TweaksPanel ─────────────────────────────────────────────────────────────
+// Floating shell. Registers the protocol listener BEFORE announcing
+// availability — if the announce ran first, the host's activate could land
+// before our handler exists and the toolbar toggle would silently no-op.
+// The close button posts __edit_mode_dismissed so the host's toolbar toggle
+// flips off in lockstep; the host echoes __deactivate_edit_mode back which
+// is what actually hides the panel.
+function TweaksPanel({ title = 'Tweaks', children }) {
+  const [open, setOpen] = React.useState(false);
+  const dragRef = React.useRef(null);
+  const offsetRef = React.useRef({ x: 16, y: 16 });
+  const PAD = 16;
+
+  const clampToViewport = React.useCallback(() => {
+    const panel = dragRef.current;
+    if (!panel) return;
+    const w = panel.offsetWidth, h = panel.offsetHeight;
+    const maxRight = Math.max(PAD, window.innerWidth - w - PAD);
+    const maxBottom = Math.max(PAD, window.innerHeight - h - PAD);
+    offsetRef.current = {
+      x: Math.min(maxRight, Math.max(PAD, offsetRef.current.x)),
+      y: Math.min(maxBottom, Math.max(PAD, offsetRef.current.y)),
+    };
+    panel.style.right = offsetRef.current.x + 'px';
+    panel.style.bottom = offsetRef.current.y + 'px';
+  }, []);
+
+  React.useEffect(() => {
+    if (!open) return;
+    clampToViewport();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', clampToViewport);
+      return () => window.removeEventListener('resize', clampToViewport);
+    }
+    const ro = new ResizeObserver(clampToViewport);
+    ro.observe(document.documentElement);
+    return () => ro.disconnect();
+  }, [open, clampToViewport]);
+
+  React.useEffect(() => {
+    const onMsg = (e) => {
+      const t = e?.data?.type;
+      if (t === '__activate_edit_mode') setOpen(true);
+      else if (t === '__deactivate_edit_mode') setOpen(false);
+    };
+    window.addEventListener('message', onMsg);
+    window.parent.postMessage({ type: '__edit_mode_available' }, '*');
+    return () => window.removeEventListener('message', onMsg);
+  }, []);
+
+  const dismiss = () => {
+    setOpen(false);
+    window.parent.postMessage({ type: '__edit_mode_dismissed' }, '*');
+  };
+
+  const onDragStart = (e) => {
+    const panel = dragRef.current;
+    if (!panel) return;
+    const r = panel.getBoundingClientRect();
+    const sx = e.clientX, sy = e.clientY;
+    const startRight = window.innerWidth - r.right;
+    const startBottom = window.innerHeight - r.bottom;
+    const move = (ev) => {
+      offsetRef.current = {
+        x: startRight - (ev.clientX - sx),
+        y: startBottom - (ev.clientY - sy),
+      };
+      clampToViewport();
+    };
+    const up = () => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  };
+
+  if (!open) return null;
+  return (
+    <>
+      <style>{__TWEAKS_STYLE}</style>
+      <div ref={dragRef} className="twk-panel" data-noncommentable=""
+           style={{ right: offsetRef.current.x, bottom: offsetRef.current.y }}>
+        <div className="twk-hd" onMouseDown={onDragStart}>
+          <b>{title}</b>
+          <button className="twk-x" aria-label="Close tweaks"
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={dismiss}>✕</button>
+        </div>
+        <div className="twk-body">{children}</div>
+      </div>
+    </>
+  );
+}
+
+// ── Layout helpers ──────────────────────────────────────────────────────────
+
+function TweakSection({ label, children }) {
+  return (
+    <>
+      <div className="twk-sect">{label}</div>
+      {children}
+    </>
+  );
+}
+
+function TweakRow({ label, value, children, inline = false }) {
+  return (
+    <div className={inline ? 'twk-row twk-row-h' : 'twk-row'}>
+      <div className="twk-lbl">
+        <span>{label}</span>
+        {value != null && <span className="twk-val">{value}</span>}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+// ── Controls ────────────────────────────────────────────────────────────────
+
+function TweakSlider({ label, value, min = 0, max = 100, step = 1, unit = '', onChange }) {
+  return (
+    <TweakRow label={label} value={`${value}${unit}`}>
+      <input type="range" className="twk-slider" min={min} max={max} step={step}
+             value={value} onChange={(e) => onChange(Number(e.target.value))} />
+    </TweakRow>
+  );
+}
+
+function TweakToggle({ label, value, onChange }) {
+  return (
+    <div className="twk-row twk-row-h">
+      <div className="twk-lbl"><span>{label}</span></div>
+      <button type="button" className="twk-toggle" data-on={value ? '1' : '0'}
+              role="switch" aria-checked={!!value}
+              onClick={() => onChange(!value)}><i /></button>
+    </div>
+  );
+}
+
+function TweakRadio({ label, value, options, onChange }) {
+  const trackRef = React.useRef(null);
+  const [dragging, setDragging] = React.useState(false);
+  const opts = options.map((o) => (typeof o === 'object' ? o : { value: o, label: o }));
+  const idx = Math.max(0, opts.findIndex((o) => o.value === value));
+  const n = opts.length;
+
+  // The active value is read by pointer-move handlers attached for the lifetime
+  // of a drag — ref it so a stale closure doesn't fire onChange for every move.
+  const valueRef = React.useRef(value);
+  valueRef.current = value;
+
+  const segAt = (clientX) => {
+    const r = trackRef.current.getBoundingClientRect();
+    const inner = r.width - 4;
+    const i = Math.floor(((clientX - r.left - 2) / inner) * n);
+    return opts[Math.max(0, Math.min(n - 1, i))].value;
+  };
+
+  const onPointerDown = (e) => {
+    setDragging(true);
+    const v0 = segAt(e.clientX);
+    if (v0 !== valueRef.current) onChange(v0);
+    const move = (ev) => {
+      if (!trackRef.current) return;
+      const v = segAt(ev.clientX);
+      if (v !== valueRef.current) onChange(v);
+    };
+    const up = () => {
+      setDragging(false);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+
+  return (
+    <TweakRow label={label}>
+      <div ref={trackRef} role="radiogroup" onPointerDown={onPointerDown}
+           className={dragging ? 'twk-seg dragging' : 'twk-seg'}>
+        <div className="twk-seg-thumb"
+             style={{ left: `calc(2px + ${idx} * (100% - 4px) / ${n})`,
+                      width: `calc((100% - 4px) / ${n})` }} />
+        {opts.map((o) => (
+          <button key={o.value} type="button" role="radio" aria-checked={o.value === value}>
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </TweakRow>
+  );
+}
+
+function TweakSelect({ label, value, options, onChange }) {
+  return (
+    <TweakRow label={label}>
+      <select className="twk-field" value={value} onChange={(e) => onChange(e.target.value)}>
+        {options.map((o) => {
+          const v = typeof o === 'object' ? o.value : o;
+          const l = typeof o === 'object' ? o.label : o;
+          return <option key={v} value={v}>{l}</option>;
+        })}
+      </select>
+    </TweakRow>
+  );
+}
+
+function TweakText({ label, value, placeholder, onChange }) {
+  return (
+    <TweakRow label={label}>
+      <input className="twk-field" type="text" value={value} placeholder={placeholder}
+             onChange={(e) => onChange(e.target.value)} />
+    </TweakRow>
+  );
+}
+
+function TweakNumber({ label, value, min, max, step = 1, unit = '', onChange }) {
+  const clamp = (n) => {
+    if (min != null && n < min) return min;
+    if (max != null && n > max) return max;
+    return n;
+  };
+  const startRef = React.useRef({ x: 0, val: 0 });
+  const onScrubStart = (e) => {
+    e.preventDefault();
+    startRef.current = { x: e.clientX, val: value };
+    const decimals = (String(step).split('.')[1] || '').length;
+    const move = (ev) => {
+      const dx = ev.clientX - startRef.current.x;
+      const raw = startRef.current.val + dx * step;
+      const snapped = Math.round(raw / step) * step;
+      onChange(clamp(Number(snapped.toFixed(decimals))));
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+  return (
+    <div className="twk-num">
+      <span className="twk-num-lbl" onPointerDown={onScrubStart}>{label}</span>
+      <input type="number" value={value} min={min} max={max} step={step}
+             onChange={(e) => onChange(clamp(Number(e.target.value)))} />
+      {unit && <span className="twk-num-unit">{unit}</span>}
+    </div>
+  );
+}
+
+function TweakColor({ label, value, onChange }) {
+  return (
+    <div className="twk-row twk-row-h">
+      <div className="twk-lbl"><span>{label}</span></div>
+      <input type="color" className="twk-swatch" value={value}
+             onChange={(e) => onChange(e.target.value)} />
+    </div>
+  );
+}
+
+function TweakButton({ label, onClick, secondary = false }) {
+  return (
+    <button type="button" className={secondary ? 'twk-btn secondary' : 'twk-btn'}
+            onClick={onClick}>{label}</button>
+  );
+}
+
+Object.assign(window, {
+  useTweaks, TweaksPanel, TweakSection, TweakRow,
+  TweakSlider, TweakToggle, TweakRadio, TweakSelect,
+  TweakText, TweakNumber, TweakColor, TweakButton,
+});
+</script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+body { font-family: 'Barlow', sans-serif; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
+  "theme": "dark-industrial",
+  "heroStyle": "typographic",
+  "cardRadius": 4,
+  "showGrid": true
+}/*EDITMODE-END*/;
+
+const THEMES = {
+  "dark-industrial": {
+    name: "Dark Industrial",
+    bg: "#0d0d0d",
+    bgCard: "#161616",
+    bgCardAlt: "#1c1c1c",
+    bgNav: "rgba(13,13,13,0.96)",
+    border: "rgba(255,255,255,0.08)",
+    text: "#f0ede8",
+    textMuted: "#888",
+    textDim: "#555",
+    accent: "oklch(65% 0.20 35)",
+    accentHover: "oklch(70% 0.22 35)",
+    accentDark: "oklch(40% 0.18 35)",
+    accentBg: "oklch(65% 0.20 35 / 0.10)",
+    gridLine: "rgba(255,255,255,0.03)",
+    heroGradient: "radial-gradient(ellipse 80% 60% at 50% 0%, oklch(65% 0.20 35 / 0.15) 0%, transparent 70%)",
+  },
+  "dark-tech": {
+    name: "Dark Tech",
+    bg: "#06090f",
+    bgCard: "#0e1420",
+    bgCardAlt: "#131a28",
+    bgNav: "rgba(6,9,15,0.96)",
+    border: "rgba(100,160,255,0.10)",
+    text: "#e8eef8",
+    textMuted: "#7a90b0",
+    textDim: "#445566",
+    accent: "oklch(65% 0.20 240)",
+    accentHover: "oklch(72% 0.22 240)",
+    accentDark: "oklch(35% 0.18 240)",
+    accentBg: "oklch(65% 0.20 240 / 0.10)",
+    gridLine: "rgba(100,160,255,0.04)",
+    heroGradient: "radial-gradient(ellipse 80% 60% at 50% 0%, oklch(65% 0.20 240 / 0.18) 0%, transparent 70%)",
+  },
+  "light-clean": {
+    name: "Light Clean",
+    bg: "#f5f2ec",
+    bgCard: "#ffffff",
+    bgCardAlt: "#edeae4",
+    bgNav: "rgba(245,242,236,0.96)",
+    border: "rgba(0,0,0,0.08)",
+    text: "#1a1410",
+    textMuted: "#7a7068",
+    textDim: "#b0a898",
+    accent: "oklch(52% 0.18 35)",
+    accentHover: "oklch(48% 0.20 35)",
+    accentDark: "oklch(38% 0.15 35)",
+    accentBg: "oklch(52% 0.18 35 / 0.08)",
+    gridLine: "rgba(0,0,0,0.04)",
+    heroGradient: "radial-gradient(ellipse 80% 60% at 50% 0%, oklch(52% 0.18 35 / 0.08) 0%, transparent 70%)",
+  }
+};
+
+// ── shared helpers ────────────────────────────────────────────────
+const LOGO_URL = "https://i0.wp.com/www.neimari.fr/3dcreazione/wp-content/uploads/sites/2/2025/08/cropped-Logo-long-3D-CREAZIONE.png?fit=2480%2C589&ssl=1";
+const HERO_IMG = "https://www.neimari.fr/3dcreazione/wp-content/uploads/sites/2/2023/06/cropped-cropped-image0-scaled-1.jpeg";
+const REALISATION_IMGS = [
+  "https://i0.wp.com/www.neimari.fr/3dcreazione/wp-content/uploads/sites/2/2024/04/896452E6-215E-4DD4-905D-99CDCC83B673.jpg?resize=800%2C530&ssl=1",
+  "https://i0.wp.com/www.neimari.fr/3dcreazione/wp-content/uploads/sites/2/2023/07/scan-chaussure.png?resize=800%2C530&ssl=1",
+  "https://i0.wp.com/www.neimari.fr/3dcreazione/wp-content/uploads/sites/2/2024/04/1E5B87B9-6B17-46E3-9EC8-55B9644081B4.jpg?resize=800%2C530&ssl=1",
+  "https://i0.wp.com/www.neimari.fr/3dcreazione/wp-content/uploads/sites/2/2024/04/52b53e26-8027-4452-96f7-e9df7374e55e.jpg?resize=800%2C530&ssl=1",
+  "https://i0.wp.com/www.neimari.fr/3dcreazione/wp-content/uploads/sites/2/2024/04/IMG_1082.jpg?resize=800%2C530&ssl=1",
+  "https://i0.wp.com/www.neimari.fr/3dcreazione/wp-content/uploads/sites/2/2023/07/image2-scaled-1.jpeg?resize=800%2C530&ssl=1",
+  "https://i0.wp.com/www.neimari.fr/3dcreazione/wp-content/uploads/sites/2/2023/07/btealx-scaled-1.jpeg?resize=800%2C530&ssl=1",
+  "https://i0.wp.com/www.neimari.fr/3dcreazione/wp-content/uploads/sites/2/2023/07/photo_2022-09-11_19-10-54.jpg?resize=800%2C530&ssl=1",
+  "https://i0.wp.com/www.neimari.fr/3dcreazione/wp-content/uploads/sites/2/2023/07/D928F143-B4EB-44A5-BB9F-779962CA971C-scaled-1.jpg?resize=800%2C530&ssl=1",
+  "https://i0.wp.com/www.neimari.fr/3dcreazione/wp-content/uploads/sites/2/2024/04/7967FBC5-01D1-4B34-8339-618BE0E96A54.jpg?resize=800%2C530&ssl=1",
+  "https://i0.wp.com/www.neimari.fr/3dcreazione/wp-content/uploads/sites/2/2023/07/IMG_4906-scaled-e1665820659446.jpeg?resize=800%2C530&ssl=1",
+  "https://i0.wp.com/www.neimari.fr/3dcreazione/wp-content/uploads/sites/2/2024/04/image00000011.jpg?resize=800%2C530&ssl=1",
+  "https://i0.wp.com/www.neimari.fr/3dcreazione/wp-content/uploads/sites/2/2023/07/IMG_6495-scaled-1.jpg?resize=800%2C530&ssl=1",
+  "https://i0.wp.com/www.neimari.fr/3dcreazione/wp-content/uploads/sites/2/2024/04/D8C9D1A6-544D-4AAF-88BF-3B077B305F34.jpg?resize=800%2C530&ssl=1",
+  "https://i0.wp.com/www.neimari.fr/3dcreazione/wp-content/uploads/sites/2/2023/07/pneu-jante.png?resize=781%2C530&ssl=1",
+  "https://i0.wp.com/www.neimari.fr/3dcreazione/wp-content/uploads/sites/2/2023/07/IMG_2615-scaled-e1665820546296.jpeg?resize=800%2C530&ssl=1",
+  "https://i0.wp.com/www.neimari.fr/3dcreazione/wp-content/uploads/sites/2/2023/07/IMG_8156-scaled-1.jpeg?resize=800%2C530&ssl=1",
+  "https://i0.wp.com/www.neimari.fr/3dcreazione/wp-content/uploads/sites/2/2024/04/IMG_8725.jpg?resize=800%2C530&ssl=1",
+  "https://i0.wp.com/www.neimari.fr/3dcreazione/wp-content/uploads/sites/2/2024/04/586a813c-331d-4611-aacd-54bf264cb7b1.jpg?resize=800%2C530&ssl=1",
+  "https://i0.wp.com/www.neimari.fr/3dcreazione/wp-content/uploads/sites/2/2024/04/IMG_6443-scaled.jpg?resize=800%2C530&ssl=1",
+  "https://i0.wp.com/www.neimari.fr/3dcreazione/wp-content/uploads/sites/2/2024/04/IMG_0322.jpg?resize=800%2C530&ssl=1",
+  "https://i0.wp.com/www.neimari.fr/3dcreazione/wp-content/uploads/sites/2/2024/04/010.jpeg?resize=800%2C530&ssl=1",
+  "https://i0.wp.com/www.neimari.fr/3dcreazione/wp-content/uploads/sites/2/2024/04/IMG_1467.jpg?resize=800%2C530&ssl=1",
+  "https://i0.wp.com/www.neimari.fr/3dcreazione/wp-content/uploads/sites/2/2024/04/pic-cheval.png?resize=800%2C530&ssl=1",
+  "https://i0.wp.com/www.neimari.fr/3dcreazione/wp-content/uploads/sites/2/2024/04/scan-patte.png?resize=696%2C530&ssl=1",
+];
+
+const Logo = ({ t, size = 32 }) => (
+  <div style={{ display: "flex", alignItems: "center", gap: 10, textDecoration: "none" }}>
+    <img src={LOGO_URL} alt="3D CREAZIONE"
+      style={{ height: 36, width: "auto", filter: t.bg === "#f5f2ec" ? "none" : "brightness(0) invert(1)" }}
+    />
+  </div>
+);
+
+const Btn = ({ children, accent, t, onClick, href, small, outline }) => {
+  const base = {
+    display: "inline-flex", alignItems: "center", gap: 6,
+    padding: small ? "8px 18px" : "13px 28px",
+    fontFamily: "'Barlow Condensed', sans-serif",
+    fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase",
+    fontSize: small ? 12 : 14,
+    border: "none", cursor: "pointer", textDecoration: "none",
+    transition: "all 0.2s ease",
+    borderRadius: 3,
+  };
+  const style = accent
+    ? { ...base, background: t.accent, color: t.bg }
+    : outline
+    ? { ...base, background: "transparent", color: t.text, border: `1px solid ${t.border}` }
+    : { ...base, background: t.bgCardAlt, color: t.text };
+  if (href) return <a href={href} style={style} target="_blank" rel="noopener">{children}</a>;
+  return <button style={style} onClick={onClick}>{children}</button>;
+};
+
+const Tag = ({ children, t }) => (
+  <span style={{
+    fontFamily: "'Barlow Condensed', sans-serif",
+    fontSize: 11, fontWeight: 700, letterSpacing: "0.15em",
+    textTransform: "uppercase", padding: "4px 10px",
+    background: t.accentBg, color: t.accent, borderRadius: 2,
+  }}>{children}</span>
+);
+
+const Divider = ({ t }) => (
+  <div style={{ width: 40, height: 3, background: t.accent, borderRadius: 2 }}></div>
+);
+
+const GridBg = ({ t }) => (
+  <div style={{
+    position: "absolute", inset: 0, pointerEvents: "none",
+    backgroundImage: `linear-gradient(${t.gridLine} 1px, transparent 1px), linear-gradient(90deg, ${t.gridLine} 1px, transparent 1px)`,
+    backgroundSize: "60px 60px",
+  }}/>
+);
+
+// ── NAV ──────────────────────────────────────────────────────────
+const NAV_ITEMS = [
+  { label: "Accueil", page: "home" },
+  { label: "Résidence Maker", page: "residence" },
+  { label: "Réalisations", page: "realisations" },
+  { label: "Nos moyens", page: "moyens", sub: [
+    { label: "Imprimantes 3D", page: "moyens-3d" },
+    { label: "Lasers", page: "moyens-laser" },
+    { label: "Scanner & autres", page: "moyens-scanner" },
+  ]},
+  { label: "Adhésion", page: "adhesion" },
+  { label: "Contact", page: "contact" },
+];
+
+const Nav = ({ t, currentPage, setPage }) => {
+  const [scrolled, setScrolled] = React.useState(false);
+  const [mobileOpen, setMobileOpen] = React.useState(false);
+  const [openSub, setOpenSub] = React.useState(null);
+
+  React.useEffect(() => {
+    const h = () => setScrolled(window.scrollY > 40);
+    window.addEventListener("scroll", h);
+    return () => window.removeEventListener("scroll", h);
+  }, []);
+
+  return (
+    <nav style={{
+      position: "fixed", top: 0, left: 0, right: 0, zIndex: 100,
+      background: scrolled ? t.bgNav : "transparent",
+      backdropFilter: scrolled ? "blur(20px)" : "none",
+      borderBottom: scrolled ? `1px solid ${t.border}` : "none",
+      transition: "all 0.3s ease",
+    }}>
+      <div style={{ maxWidth: 1200, margin: "0 auto", padding: "0 24px", height: 64, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <div style={{ cursor: "pointer" }} onClick={() => setPage("home")}><Logo t={t}/></div>
+        {/* Desktop */}
+        <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+          {NAV_ITEMS.map(item => (
+            <div key={item.page} style={{ position: "relative" }}
+              onMouseEnter={() => item.sub && setOpenSub(item.page)}
+              onMouseLeave={() => setOpenSub(null)}>
+              <button onClick={() => !item.sub && setPage(item.page)} style={{
+                background: "none", border: "none", cursor: "pointer",
+                fontFamily: "'Barlow Condensed', sans-serif",
+                fontWeight: 600, fontSize: 13, letterSpacing: "0.08em",
+                textTransform: "uppercase",
+                color: currentPage === item.page || (item.sub && item.sub.find(s=>s.page===currentPage)) ? t.accent : t.textMuted,
+                padding: "8px 12px",
+                display: "flex", alignItems: "center", gap: 4,
+                transition: "color 0.2s",
+              }}>
+                {item.label}
+                {item.sub && <span style={{ fontSize: 9, opacity: 0.6 }}>▾</span>}
+              </button>
+              {item.sub && openSub === item.page && (
+                <div style={{
+                  position: "absolute", top: "100%", left: 0,
+                  background: t.bgCard, border: `1px solid ${t.border}`,
+                  borderRadius: 6, overflow: "hidden", minWidth: 180,
+                  boxShadow: "0 8px 32px rgba(0,0,0,0.3)",
+                }}>
+                  {item.sub.map(s => (
+                    <button key={s.page} onClick={() => { setPage(s.page); setOpenSub(null); }} style={{
+                      display: "block", width: "100%", textAlign: "left",
+                      background: "none", border: "none", cursor: "pointer",
+                      fontFamily: "'Barlow Condensed', sans-serif",
+                      fontWeight: 500, fontSize: 13, letterSpacing: "0.06em",
+                      color: currentPage === s.page ? t.accent : t.text,
+                      padding: "10px 16px",
+                      borderBottom: `1px solid ${t.border}`,
+                      transition: "background 0.2s, color 0.2s",
+                    }}
+                    onMouseEnter={e => e.currentTarget.style.background = t.bgCardAlt}
+                    onMouseLeave={e => e.currentTarget.style.background = "none"}
+                    >{s.label}</button>
+                  ))}
+                </div>
+              )}
+            </div>
+          ))}
+          <div style={{ marginLeft: 12 }}>
+            <Btn small accent t={t} href="https://www.helloasso.com/associations/3d-creazione/adhesions/adhesion-association">Rejoindre</Btn>
+          </div>
+        </div>
+      </div>
+    </nav>
+  );
+};
+
+// ── HOME ─────────────────────────────────────────────────────────
+const HomePage = ({ t, heroStyle, setPage }) => {
+  return (
+    <div>
+      {/* HERO */}
+      <section style={{ position: "relative", minHeight: "100vh", display: "flex", alignItems: "center", overflow: "hidden" }}>
+        <div style={{ position: "absolute", inset: 0, backgroundImage: `url(${HERO_IMG})`, backgroundSize: "cover", backgroundPosition: "center", opacity: 0.18 }}/>
+        <GridBg t={t}/>
+        <div style={{ position: "absolute", inset: 0, background: t.heroGradient, pointerEvents: "none" }}/>
+        <div style={{ position: "relative", maxWidth: 1200, margin: "0 auto", padding: "120px 24px 80px", width: "100%" }}>
+          <div style={{ maxWidth: 800 }}>
+            <Tag t={t}>Bastia · Corse</Tag>
+            <h1 style={{
+              fontFamily: "'Barlow Condensed', sans-serif",
+              fontSize: "clamp(56px, 10vw, 120px)",
+              fontWeight: 900, lineHeight: 0.92,
+              color: t.text,
+              marginTop: 20, marginBottom: 0,
+              letterSpacing: "-0.01em",
+              textWrap: "pretty",
+            }}>
+              FABRIQUER<br/>
+              <span style={{ color: t.accent }}>L'IMPOSSIBLE</span><br/>
+              ICI.
+            </h1>
+            <p style={{
+              fontSize: 18, lineHeight: 1.65, color: t.textMuted,
+              marginTop: 28, maxWidth: 480, fontWeight: 300,
+            }}>
+              Impression 3D, découpe laser, scanner — 3D Creazione met ses machines et son expertise à votre service à Bastia.
+            </p>
+            <div style={{ display: "flex", gap: 12, marginTop: 36, flexWrap: "wrap" }}>
+              <Btn accent t={t} onClick={() => setPage("realisations")}>Voir les réalisations</Btn>
+              <Btn outline t={t} onClick={() => setPage("contact")}>Nous contacter</Btn>
+            </div>
+          </div>
+          {/* Stat strip */}
+          <div style={{
+            display: "flex", gap: 0, marginTop: 80, flexWrap: "wrap",
+            borderTop: `1px solid ${t.border}`, paddingTop: 40,
+          }}>
+            {[
+              { val: "5+", label: "Imprimantes 3D" },
+              { val: "2", label: "Lasers CO₂" },
+              { val: "1", label: "Scanner 3D" },
+              { val: "Bastia", label: "Corse" },
+            ].map(s => (
+              <div key={s.val} style={{ flex: "1 1 140px", padding: "0 32px 0 0" }}>
+                <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 40, fontWeight: 800, color: t.accent }}>{s.val}</div>
+                <div style={{ fontSize: 13, color: t.textMuted, letterSpacing: "0.05em", marginTop: 2 }}>{s.label}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+        {/* Decorative 3D cube */}
+        <div style={{
+          position: "absolute", right: "5%", top: "50%", transform: "translateY(-50%)",
+          opacity: 0.06, pointerEvents: "none",
+          fontFamily: "'Barlow Condensed', sans-serif",
+          fontSize: "28vw", fontWeight: 900, lineHeight: 1,
+          color: t.text, userSelect: "none",
+        }}>3D</div>
+      </section>
+
+      {/* SERVICES */}
+      <section style={{ background: t.bgCard, padding: "100px 24px" }}>
+        <div style={{ maxWidth: 1200, margin: "0 auto" }}>
+          <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginBottom: 56, flexWrap: "wrap", gap: 16 }}>
+            <div>
+              <Tag t={t}>Ce qu'on fait</Tag>
+              <h2 style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: "clamp(36px,5vw,60px)", fontWeight: 800, color: t.text, marginTop: 12, lineHeight: 1 }}>NOS SERVICES</h2>
+            </div>
+            <Btn outline t={t} onClick={() => setPage("contact")}>Demander un devis</Btn>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 2 }}>
+            {[
+              {
+                num: "01", title: "Conception", accent: true,
+                desc: "Votre projet conçu de A à Z. Un accompagnement sur mesure pour toutes vos idées.",
+                tags: ["Modélisation 3D", "Prototypage", "Sur mesure"],
+              },
+              {
+                num: "02", title: "Impression 3D",
+                desc: "Impression FDM et DLP. Matière première en stock. Production en conception additive.",
+                tags: ["FDM", "DLP/Résine", "Multi-matières"],
+              },
+              {
+                num: "03", title: "Découpe Laser",
+                desc: "Découpe et gravure laser sur bois, acrylique, cuir et bien d'autres matériaux.",
+                tags: ["Découpe", "Gravure", "Multi-matériaux"],
+              },
+              {
+                num: "04", title: "Ateliers & Services",
+                desc: "Formations, maintenance imprimantes, scanner 3D et accompagnement personnalisé.",
+                tags: ["Ateliers", "Maintenance", "Scanner"],
+              },
+            ].map(s => (
+              <div key={s.num} style={{
+                background: s.accent ? t.accent : t.bgCardAlt,
+                padding: "40px 32px", position: "relative",
+                transition: "transform 0.2s",
+                cursor: "default",
+              }}
+              onMouseEnter={e => e.currentTarget.style.transform = "translateY(-4px)"}
+              onMouseLeave={e => e.currentTarget.style.transform = "translateY(0)"}
+              >
+                <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 72, fontWeight: 900, color: s.accent ? t.bg : t.accent, opacity: s.accent ? 0.15 : 0.2, position: "absolute", top: 16, right: 24, lineHeight: 1 }}>{s.num}</div>
+                <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 24, fontWeight: 800, color: s.accent ? t.bg : t.text, marginBottom: 12, letterSpacing: "0.02em" }}>{s.title}</div>
+                <p style={{ fontSize: 14, lineHeight: 1.7, color: s.accent ? t.bg : t.textMuted, marginBottom: 20, fontWeight: 300 }}>{s.desc}</p>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  {s.tags.map(tag => (
+                    <span key={tag} style={{
+                      fontSize: 10, fontWeight: 700, letterSpacing: "0.12em",
+                      textTransform: "uppercase", padding: "3px 8px",
+                      background: s.accent ? `${t.bg}22` : t.accentBg,
+                      color: s.accent ? t.bg : t.accent, borderRadius: 2,
+                    }}>{tag}</span>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* RÉSIDENCE MAKER PROMO */}
+      <section style={{ position: "relative", overflow: "hidden", background: t.bg, padding: "100px 24px" }}>
+        <GridBg t={t}/>
+        <div style={{ maxWidth: 1200, margin: "0 auto", position: "relative" }}>
+          <div style={{
+            border: `1px solid ${t.border}`,
+            background: t.bgCard,
+            padding: "60px 64px",
+            display: "grid", gridTemplateColumns: "1fr auto",
+            alignItems: "center", gap: 40,
+            flexWrap: "wrap",
+          }}>
+            <div>
+              <Tag t={t}>Appel à candidature ouvert</Tag>
+              <h2 style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: "clamp(28px,4vw,48px)", fontWeight: 800, color: t.text, marginTop: 12, lineHeight: 1.1 }}>RÉSIDENCE DE MAKER</h2>
+              <p style={{ fontSize: 15, color: t.textMuted, marginTop: 16, maxWidth: 500, lineHeight: 1.7, fontWeight: 300 }}>
+                La première session de notre Résidence de Maker est en cours. Clôture le vendredi 8 février 2026. Rejoignez-nous pour transformer vos idées en réalité.
+              </p>
+            </div>
+            <div>
+              <Btn accent t={t} onClick={() => setPage("residence")}>En savoir plus →</Btn>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* RÉALISATIONS TEASER */}
+      <section style={{ background: t.bgCard, padding: "100px 24px" }}>
+        <div style={{ maxWidth: 1200, margin: "0 auto" }}>
+          <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginBottom: 48, flexWrap: "wrap", gap: 16 }}>
+            <div>
+              <Tag t={t}>Portfolio</Tag>
+              <h2 style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: "clamp(36px,5vw,60px)", fontWeight: 800, color: t.text, marginTop: 12, lineHeight: 1 }}>RÉALISATIONS</h2>
+            </div>
+            <Btn outline t={t} onClick={() => setPage("realisations")}>Tout voir</Btn>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 2 }}>
+            {[
+              { title: "Manche Opinel custom", cat: "Impression 3D", desc: "Manche repensé avec clip intégré et poussoir latéral" },
+              { title: "Trophée poker", cat: "Impression 3D · Aérographe", desc: "Trophée sur mesure — sculpture ZBrush + finition bronze" },
+              { title: "50 trophées TREC", cat: "Découpe laser", desc: "Trophées bois en forme de Corse, découpés et gravés" },
+              { title: "Fraiseuse Makera Air", cat: "Nouvelles machines", desc: "Fraisage jusqu'au titane avec 4ème axe intégré" },
+            ].map((r, i) => (
+              <div key={i} style={{
+                background: t.bgCardAlt, position: "relative", overflow: "hidden",
+                cursor: "pointer", transition: "transform 0.2s",
+              }}
+              onMouseEnter={e => { e.currentTarget.style.transform = "translateY(-4px)"; e.currentTarget.querySelector(".overlay").style.opacity = "1"; }}
+              onMouseLeave={e => { e.currentTarget.style.transform = "translateY(0)"; e.currentTarget.querySelector(".overlay").style.opacity = "0"; }}
+              onClick={() => setPage("realisations")}
+              >
+                <div style={{ aspectRatio: "4/3", position: "relative", overflow: "hidden" }}>
+                  <img src={REALISATION_IMGS[i]} alt={r.title}
+                    style={{ width: "100%", height: "100%", objectFit: "cover", display: "block", transition: "transform 0.4s ease" }}
+                    onMouseEnter={e => e.currentTarget.style.transform = "scale(1.05)"}
+                    onMouseLeave={e => e.currentTarget.style.transform = "scale(1)"}
+                  />
+                  <div className="overlay" style={{
+                    position: "absolute", inset: 0,
+                    background: `${t.accent}cc`,
+                    display: "flex", alignItems: "center", justifyContent: "center",
+                    opacity: 0, transition: "opacity 0.25s",
+                  }}>
+                    <span style={{ fontFamily: "'Barlow Condensed',sans-serif", fontWeight: 800, fontSize: 14, letterSpacing: "0.1em", color: t.bg }}>VOIR →</span>
+                  </div>
+                </div>
+                <div style={{ padding: "20px 24px" }}>
+                  <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.15em", textTransform: "uppercase", color: t.accent, marginBottom: 6 }}>{r.cat}</div>
+                  <div style={{ fontFamily: "'Barlow Condensed',sans-serif", fontSize: 18, fontWeight: 700, color: t.text, marginBottom: 6 }}>{r.title}</div>
+                  <div style={{ fontSize: 13, color: t.textMuted, fontWeight: 300 }}>{r.desc}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* INSTAGRAM */}
+      <section style={{ background: t.bg, padding: "80px 24px", textAlign: "center" }}>
+        <div style={{ maxWidth: 600, margin: "0 auto" }}>
+          <Tag t={t}>@3dcreazione</Tag>
+          <h2 style={{ fontFamily: "'Barlow Condensed',sans-serif", fontSize: 40, fontWeight: 800, color: t.text, marginTop: 12 }}>SUIVEZ-NOUS</h2>
+          <p style={{ color: t.textMuted, marginTop: 12, fontWeight: 300, lineHeight: 1.7 }}>Nos dernières créations, projets en cours et nouveaux équipements sur Instagram.</p>
+          <div style={{ marginTop: 28 }}>
+            <Btn accent t={t} href="https://www.instagram.com/3dcreazione/">Voir sur Instagram</Btn>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+};
+
+// ── RÉSIDENCE MAKER ───────────────────────────────────────────────
+const ResidencePage = ({ t }) => (
+  <div>
+    <section style={{ position: "relative", background: t.bg, paddingTop: 120, paddingBottom: 80, paddingLeft: 24, paddingRight: 24 }}>
+      <GridBg t={t}/>
+      <div style={{ maxWidth: 1200, margin: "0 auto", position: "relative" }}>
+        <Tag t={t}>Appel ouvert · Clôture 8 fév. 2026</Tag>
+        <h1 style={{ fontFamily: "'Barlow Condensed',sans-serif", fontSize: "clamp(48px,8vw,96px)", fontWeight: 900, color: t.text, marginTop: 16, lineHeight: 0.95 }}>
+          RÉSIDENCE<br/><span style={{ color: t.accent }}>DE MAKER</span>
+        </h1>
+        <p style={{ fontSize: 18, color: t.textMuted, maxWidth: 560, marginTop: 24, lineHeight: 1.7, fontWeight: 300 }}>
+          Un programme pour accompagner des makers, artisans, artistes et inventeurs dans la concrétisation de leur projet au sein de notre atelier équipé à Bastia.
+        </p>
+        <div style={{ marginTop: 36 }}>
+          <Btn accent t={t} href="https://www.neimari.fr/3dcreazione/residence-maker/">Candidater maintenant →</Btn>
+        </div>
+      </div>
+    </section>
+    <section style={{ background: t.bgCard, padding: "80px 24px" }}>
+      <div style={{ maxWidth: 1200, margin: "0 auto" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 2 }}>
+          {[
+            { title: "Accès aux machines", desc: "Imprimantes 3D, lasers, scanner, fraiseuse CNC — tout l'équipement de l'atelier à votre disposition." },
+            { title: "Accompagnement", desc: "Suivi personnalisé par l'équipe de 3D Creazione tout au long de votre résidence." },
+            { title: "Communauté", desc: "Rejoignez un réseau de makers, partagez vos connaissances et collaborez sur des projets communs." },
+            { title: "Visibilité", desc: "Présentation de vos travaux, communication sur nos réseaux et valorisation de votre projet." },
+          ].map(c => (
+            <div key={c.title} style={{ background: t.bgCardAlt, padding: "40px 32px" }}>
+              <Divider t={t}/>
+              <div style={{ fontFamily: "'Barlow Condensed',sans-serif", fontSize: 22, fontWeight: 700, color: t.text, marginTop: 16, marginBottom: 10 }}>{c.title}</div>
+              <p style={{ fontSize: 14, color: t.textMuted, lineHeight: 1.7, fontWeight: 300 }}>{c.desc}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  </div>
+);
+
+// ── RÉALISATIONS ──────────────────────────────────────────────────
+const RealisationsPage = ({ t }) => {
+  const projects = REALISATION_IMGS.map((img, i) => ({ img }));
+  return (
+    <div>
+      <section style={{ background: t.bg, paddingTop: 120, paddingBottom: 60, paddingLeft: 24, paddingRight: 24 }}>
+        <GridBg t={t}/>
+        <div style={{ maxWidth: 1200, margin: "0 auto", position: "relative" }}>
+          <Tag t={t}>Portfolio</Tag>
+          <h1 style={{ fontFamily: "'Barlow Condensed',sans-serif", fontSize: "clamp(48px,8vw,96px)", fontWeight: 900, color: t.text, marginTop: 16, lineHeight: 0.95 }}>
+            NOS<br/><span style={{ color: t.accent }}>RÉALISATIONS</span>
+          </h1>
+        </div>
+      </section>
+      <section style={{ background: t.bgCard, padding: "60px 24px 100px" }}>
+        <div style={{ maxWidth: 1200, margin: "0 auto" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 3 }}>
+            {projects.map((p, i) => (
+              <div key={i} style={{ background: t.bgCardAlt, overflow: "hidden", cursor: "pointer" }}
+                onMouseEnter={e => { const img = e.currentTarget.querySelector("img"); if(img) img.style.transform = "scale(1.05)"; }}
+                onMouseLeave={e => { const img = e.currentTarget.querySelector("img"); if(img) img.style.transform = "scale(1)"; }}
+              >
+                <div style={{ aspectRatio: "3/2", overflow: "hidden" }}>
+                  <img src={p.img} alt={`Réalisation ${i+1}`}
+                    style={{ width: "100%", height: "100%", objectFit: "cover", display: "block", transition: "transform 0.4s ease" }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+};
+
+// ── NOS MOYENS ────────────────────────────────────────────────────
+const MoyensPage = ({ t, page }) => {
+  const sections = {
+    "moyens-3d": {
+      title: "IMPRIMANTES 3D",
+      sub: "Technologies FDM & DLP",
+      items: [
+        { name: "FDM / FFF", desc: "Impression filament — PLA, PETG, ABS, TPU, filaments techniques. Grandes pièces structurelles ou tirages en série." },
+        { name: "DLP / Résine", desc: "Haute résolution pour les petites pièces détaillées — bijoux, figurines, prototypes fins." },
+        { name: "Matériaux en stock", desc: "Large choix de filaments et résines disponibles immédiatement." },
+      ]
+    },
+    "moyens-laser": {
+      title: "LASERS",
+      sub: "Découpe & Gravure",
+      items: [
+        { name: "Découpe laser CO₂", desc: "Découpe précise sur bois, acrylique, cuir, carton, tissu et plus." },
+        { name: "Gravure laser", desc: "Personnalisation sur bois, métal anodisé, verre, plastique." },
+        { name: "Formats disponibles", desc: "Travaux à partir de vos fichiers SVG, DXF, PDF ou sur conception à la demande." },
+      ]
+    },
+    "moyens-scanner": {
+      title: "SCANNER & AUTRES",
+      sub: "Numérisation & Fraisage CNC",
+      items: [
+        { name: "Scanner 3D", desc: "Numérisation d'objets pour rétro-ingénierie, réparation ou reproduction fidèle." },
+        { name: "Fraiseuse CNC Makera Air", desc: "Fraisage 4 axes, jusqu'au titane — bois, alu, plastiques, métaux." },
+        { name: "Maintenance imprimantes", desc: "Entretien, réparation et calibration de vos imprimantes 3D." },
+      ]
+    },
+    "moyens": {
+      title: "NOS MOYENS",
+      sub: "Machines & équipements",
+      items: [
+        { name: "Imprimantes 3D (FDM & DLP)", desc: "Multiple machines disponibles pour vos projets d'impression 3D." },
+        { name: "Lasers CO₂", desc: "Découpe et gravure laser sur de nombreux matériaux." },
+        { name: "Scanner 3D & CNC", desc: "Numérisation et fraisage pour vos projets les plus complexes." },
+      ]
+    }
+  };
+  const s = sections[page] || sections["moyens"];
+  return (
+    <div>
+      <section style={{ background: t.bg, paddingTop: 120, paddingBottom: 60, paddingLeft: 24, paddingRight: 24, position: "relative" }}>
+        <GridBg t={t}/>
+        <div style={{ maxWidth: 1200, margin: "0 auto", position: "relative" }}>
+          <Tag t={t}>Équipements</Tag>
+          <h1 style={{ fontFamily: "'Barlow Condensed',sans-serif", fontSize: "clamp(48px,8vw,96px)", fontWeight: 900, color: t.text, marginTop: 16, lineHeight: 0.95 }}>
+            {s.title}
+          </h1>
+          <p style={{ fontSize: 17, color: t.textMuted, marginTop: 16, fontWeight: 300 }}>{s.sub}</p>
+        </div>
+      </section>
+      <section style={{ background: t.bgCard, padding: "60px 24px 100px" }}>
+        <div style={{ maxWidth: 1200, margin: "0 auto" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 2 }}>
+            {s.items.map((item, i) => (
+              <div key={i} style={{ background: t.bgCardAlt, padding: "48px 36px" }}>
+                <div style={{ fontFamily: "'Barlow Condensed',sans-serif", fontSize: 40, fontWeight: 900, color: t.accent, opacity: 0.3, marginBottom: 12 }}>0{i+1}</div>
+                <Divider t={t}/>
+                <div style={{ fontFamily: "'Barlow Condensed',sans-serif", fontSize: 24, fontWeight: 700, color: t.text, marginTop: 20, marginBottom: 12 }}>{item.name}</div>
+                <p style={{ fontSize: 14, color: t.textMuted, lineHeight: 1.7, fontWeight: 300 }}>{item.desc}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+};
+
+// ── ADHÉSION ──────────────────────────────────────────────────────
+const AdhesionPage = ({ t }) => (
+  <div>
+    <section style={{ background: t.bg, paddingTop: 120, paddingBottom: 60, paddingLeft: 24, paddingRight: 24, position: "relative" }}>
+      <GridBg t={t}/>
+      <div style={{ maxWidth: 1200, margin: "0 auto", position: "relative" }}>
+        <Tag t={t}>Association loi 1901</Tag>
+        <h1 style={{ fontFamily: "'Barlow Condensed',sans-serif", fontSize: "clamp(48px,8vw,96px)", fontWeight: 900, color: t.text, marginTop: 16, lineHeight: 0.95 }}>
+          ADHÉRER À<br/><span style={{ color: t.accent }}>3D CREAZIONE</span>
+        </h1>
+      </div>
+    </section>
+    <section style={{ background: t.bgCard, padding: "60px 24px 100px" }}>
+      <div style={{ maxWidth: 900, margin: "0 auto" }}>
+        <p style={{ fontSize: 18, color: t.textMuted, lineHeight: 1.8, fontWeight: 300, marginBottom: 48 }}>
+          3D Creazione est une association. En adhérant, vous soutenez le développement du fablab à Bastia, accédez aux machines et rejoignez une communauté de makers passionnés.
+        </p>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 2, marginBottom: 48 }}>
+          {[
+            { title: "Accès aux ateliers", desc: "Participez à nos ateliers de formation et d'initiation aux technologies de fabrication." },
+            { title: "Tarifs préférentiels", desc: "Bénéficiez de tarifs réduits sur l'utilisation de nos machines et services." },
+            { title: "Communauté", desc: "Rejoignez notre réseau de makers, échangez et collaborez." },
+            { title: "Soutien au projet", desc: "Contribuez au développement d'un fablab unique en Corse." },
+          ].map(c => (
+            <div key={c.title} style={{ background: t.bgCardAlt, padding: "32px" }}>
+              <Divider t={t}/>
+              <div style={{ fontFamily: "'Barlow Condensed',sans-serif", fontSize: 18, fontWeight: 700, color: t.text, marginTop: 12, marginBottom: 8 }}>{c.title}</div>
+              <p style={{ fontSize: 13, color: t.textMuted, lineHeight: 1.65, fontWeight: 300 }}>{c.desc}</p>
+            </div>
+          ))}
+        </div>
+        <div style={{ textAlign: "center" }}>
+          <Btn accent t={t} href="https://www.helloasso.com/associations/3d-creazione/adhesions/adhesion-association">Adhérer sur HelloAsso →</Btn>
+        </div>
+      </div>
+    </section>
+  </div>
+);
+
+// ── CONTACT ───────────────────────────────────────────────────────
+const ContactPage = ({ t }) => (
+  <div>
+    <section style={{ background: t.bg, paddingTop: 120, paddingBottom: 60, paddingLeft: 24, paddingRight: 24, position: "relative" }}>
+      <GridBg t={t}/>
+      <div style={{ maxWidth: 1200, margin: "0 auto", position: "relative" }}>
+        <Tag t={t}>Bastia, Corse</Tag>
+        <h1 style={{ fontFamily: "'Barlow Condensed',sans-serif", fontSize: "clamp(48px,8vw,96px)", fontWeight: 900, color: t.text, marginTop: 16, lineHeight: 0.95 }}>
+          PARLEZ-NOUS<br/><span style={{ color: t.accent }}>DE VOTRE PROJET</span>
+        </h1>
+      </div>
+    </section>
+    <section style={{ background: t.bgCard, padding: "60px 24px 100px" }}>
+      <div style={{ maxWidth: 1200, margin: "0 auto", display: "grid", gridTemplateColumns: "1fr 1.2fr", gap: 48, alignItems: "start" }}>
+        <div>
+          <h2 style={{ fontFamily: "'Barlow Condensed',sans-serif", fontSize: 28, fontWeight: 700, color: t.text, marginBottom: 24 }}>Nous trouver</h2>
+          {[
+            { label: "Localisation", val: "Bastia, Haute-Corse (2B)" },
+            { label: "Instagram", val: "@3dcreazione" },
+            { label: "Site", val: "www.neimari.fr/3dcreazione" },
+          ].map(i => (
+            <div key={i.label} style={{ borderBottom: `1px solid ${t.border}`, padding: "18px 0", display: "flex", gap: 16 }}>
+              <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase", color: t.accent, width: 100, paddingTop: 2 }}>{i.label}</div>
+              <div style={{ fontSize: 15, color: t.text }}>{i.val}</div>
+            </div>
+          ))}
+        </div>
+        <div>
+          <h2 style={{ fontFamily: "'Barlow Condensed',sans-serif", fontSize: 28, fontWeight: 700, color: t.text, marginBottom: 24 }}>Envoyer un message</h2>
+          {[
+            { label: "Nom", type: "text", placeholder: "Votre nom" },
+            { label: "Email", type: "email", placeholder: "votre@email.com" },
+            { label: "Sujet", type: "text", placeholder: "Impression 3D, découpe laser…" },
+          ].map(f => (
+            <div key={f.label} style={{ marginBottom: 16 }}>
+              <label style={{ display: "block", fontSize: 11, fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase", color: t.textMuted, marginBottom: 8 }}>{f.label}</label>
+              <input type={f.type} placeholder={f.placeholder} style={{
+                width: "100%", padding: "12px 16px",
+                background: t.bgCardAlt, border: `1px solid ${t.border}`,
+                color: t.text, fontSize: 14, outline: "none", borderRadius: 3,
+                fontFamily: "'Barlow',sans-serif",
+              }}/>
+            </div>
+          ))}
+          <div style={{ marginBottom: 24 }}>
+            <label style={{ display: "block", fontSize: 11, fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase", color: t.textMuted, marginBottom: 8 }}>Message</label>
+            <textarea rows={5} placeholder="Décrivez votre projet…" style={{
+              width: "100%", padding: "12px 16px",
+              background: t.bgCardAlt, border: `1px solid ${t.border}`,
+              color: t.text, fontSize: 14, outline: "none", borderRadius: 3,
+              fontFamily: "'Barlow',sans-serif", resize: "vertical",
+            }}/>
+          </div>
+          <Btn accent t={t}>Envoyer →</Btn>
+        </div>
+      </div>
+    </section>
+  </div>
+);
+
+// ── FOOTER ────────────────────────────────────────────────────────
+const Footer = ({ t, setPage }) => (
+  <footer style={{ background: t.bg, borderTop: `1px solid ${t.border}`, padding: "60px 24px 40px" }}>
+    <div style={{ maxWidth: 1200, margin: "0 auto" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "1.5fr 1fr 1fr 1fr", gap: 48, marginBottom: 60, flexWrap: "wrap" }}>
+        <div>
+          <Logo t={t}/>
+          <p style={{ fontSize: 13, color: t.textMuted, marginTop: 16, lineHeight: 1.7, fontWeight: 300, maxWidth: 260 }}>
+            Fablab et atelier de fabrication numérique à Bastia. Impression 3D, découpe laser, scanner et ateliers.
+          </p>
+        </div>
+        {[
+          { title: "Navigation", links: [["Accueil","home"],["Réalisations","realisations"],["Résidence Maker","residence"],["Contact","contact"]] },
+          { title: "Nos moyens", links: [["Imprimantes 3D","moyens-3d"],["Lasers","moyens-laser"],["Scanner & autres","moyens-scanner"]] },
+          { title: "Association", links: [["Adhésion","adhesion"],["Instagram","https://www.instagram.com/3dcreazione/"],["HelloAsso","https://www.helloasso.com/associations/3d-creazione/adhesions/adhesion-association"]] },
+        ].map(col => (
+          <div key={col.title}>
+            <div style={{ fontFamily: "'Barlow Condensed',sans-serif", fontSize: 12, fontWeight: 700, letterSpacing: "0.15em", textTransform: "uppercase", color: t.textDim, marginBottom: 20 }}>{col.title}</div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              {col.links.map(([label, target]) => (
+                <button key={label} onClick={() => target.startsWith("http") ? window.open(target,"_blank") : setPage(target)} style={{
+                  background: "none", border: "none", cursor: "pointer", textAlign: "left",
+                  fontSize: 13, color: t.textMuted, fontFamily: "'Barlow',sans-serif",
+                  transition: "color 0.2s", padding: 0,
+                }}
+                onMouseEnter={e => e.currentTarget.style.color = t.accent}
+                onMouseLeave={e => e.currentTarget.style.color = t.textMuted}
+                >{label}</button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div style={{ borderTop: `1px solid ${t.border}`, paddingTop: 24, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+        <div style={{ fontSize: 12, color: t.textDim }}>© 2026 3D Creazione — Bastia, Corse</div>
+        <div style={{ fontSize: 12, color: t.textDim }}>Association loi 1901</div>
+      </div>
+    </div>
+  </footer>
+);
+
+// ── APP ───────────────────────────────────────────────────────────
+const App = () => {
+  const [tweaks, setTweak] = useTweaks(TWEAK_DEFAULTS);
+  const [page, setPage] = React.useState("home");
+  const t = THEMES[tweaks.theme] || THEMES["dark-industrial"];
+
+  const navigate = (p) => {
+    setPage(p);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const renderPage = () => {
+    if (page === "home") return <HomePage t={t} heroStyle={tweaks.heroStyle} setPage={navigate}/>;
+    if (page === "residence") return <ResidencePage t={t}/>;
+    if (page === "realisations") return <RealisationsPage t={t}/>;
+    if (page === "moyens" || page === "moyens-3d" || page === "moyens-laser" || page === "moyens-scanner") return <MoyensPage t={t} page={page}/>;
+    if (page === "adhesion") return <AdhesionPage t={t}/>;
+    if (page === "contact") return <ContactPage t={t}/>;
+    return <HomePage t={t} setPage={navigate}/>;
+  };
+
+  return (
+    <div style={{ background: t.bg, minHeight: "100vh", color: t.text }}>
+      <Nav t={t} currentPage={page} setPage={navigate}/>
+      {renderPage()}
+      <Footer t={t} setPage={navigate}/>
+
+      <TweaksPanel>
+        <TweakSection label="Thème visuel">
+          <TweakRadio id="theme" options={[
+            { value: "dark-industrial", label: "Dark Industrial" },
+            { value: "dark-tech", label: "Dark Tech" },
+            { value: "light-clean", label: "Light Clean" },
+          ]}/>
+        </TweakSection>
+        <TweakSection label="Grille de fond">
+          <TweakToggle id="showGrid" label="Afficher la grille"/>
+        </TweakSection>
+        <TweakSection label="Rayon des cartes">
+          <TweakSlider id="cardRadius" min={0} max={16} step={2}/>
+        </TweakSection>
+      </TweaksPanel>
+    </div>
+  );
+};
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
